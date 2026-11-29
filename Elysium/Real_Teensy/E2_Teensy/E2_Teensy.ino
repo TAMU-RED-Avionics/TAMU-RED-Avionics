@@ -112,11 +112,11 @@ const float    PT_NO_SIGNAL_MA = 3.85f;
 
 // ADS channel -> PT index (0-based; 0 = P1). Channel order per connector (PCB netlist):
 //   J10 pins 1-4 = ch0-3, J15 pins 1-4 = ch4-7, J19 pins 1-4 = ch8-11
-// PT assignment (P# = hw_id in REDControlSystem/PIDs/E2_RED_Spec.red):
-//   J15-1 = P1 NPT-1101   J15-2 = P2 OPT-1301   J15-3 = P3 OPT-1501   J15-4 = P4 FPT-1401
-//   J19-1 = P5 OPT-1502   J19-2 = P6 FPT-1402   J19-3 = P7 OMI_P      J19-4 = P8 MCC_P
-//   J10-1..4 = P9-P12 (spare)
-const uint8_t PT_NUM_FOR_CH[12] = { 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7 };
+// PT assignment (P# = hw_id in REDControlSystem/PIDs/E2_RED_Spec.red): breakouts 1-12 are P1-P12 in order.
+//   J10-1 = P1 NPT-1101   J10-2 = P2 OPT-1301   J10-3 = P3 OPT-1501   J10-4 = P4 FPT-1401
+//   J15-1 = P5 OPT-1502   J15-2 = P6 FPT-1402   J15-3 = P7 OMI_P      J15-4 = P8 MCC_P
+//   J19-1..4 = P9-P12 (spare)
+const uint8_t PT_NUM_FOR_CH[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 
 const float PT_EMA_ALPHA = 0.2f;   // 0=infinitely smooth/slow, 1=no smoothing
 float pt_filtered[12] = { NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN };
