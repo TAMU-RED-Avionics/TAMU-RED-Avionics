@@ -50,7 +50,7 @@ const int BAUD = 115200;
 // Relay line -> Teensy pin, traced from the daughter card PCB
 // (Teensy_Daughtercard.kicad_pcb v2.5, J6 -> U1). Relays 5, 6 and 14 stop at J6: their
 // pins now carry SPI1 to the AD5420, so those three lines are not driven by anything.
-// The other 13 are routed on copper. Relay 16 is spare.
+// The other 13 are routed on copper. Relay 16 is spare (FV-1202 moved from it to relay 3).
 //   relay  1 = pin 31 (J6-11)    relay  9 = pin  9 (J6-7)
 //   relay  2 = pin 30 (J6-36)    relay 10 = pin  8 (J6-32)
 //   relay  3 = pin 29 (J6-10)    relay 11 = pin  7 (J6-6)
@@ -76,14 +76,14 @@ const int PNEUMA_PIN = -1;   // was pin 3 (relay 13); relay 13 now drives NCS5 /
 // ground stays tied to the Teensy ground. -1 = card is wired straight to the rail (always on).
 const int BRAY_PWR_PIN = 9;    // relay 9 (J6-7)
 const int BRAY_AUX_PIN = -1;  // relay 14 = pin 1, but pin 1 is the AD5420's SPI1 MISO - unassigned until that moves
-const int FP_1201_PIN = 29;   // relay 3 - fuel pump FP-1201 (ID 0x12)
+const int FP_1201_PIN = -1;   // was 29 (relay 3), which now drives FV-1202. Fuel pump not used: it has no relay (ID 0x12 does nothing)
 const int AP_1601_PIN = 28;   // relay 4 - air compressor AP-1601 (ID 0x13)
 const int GV1_PIN    = 25;   // relay 8
 const int GV2_PIN    = -1;
 const int IGN1_PIN   = 31;   // relay 1
 const int IGN2_PIN   = 30;   // relay 2
 const int GIMBAL_PIN = -1;
-const int FV_1202_PIN = 20;  // relay 16 (J6-2) - was spare; FV-1202 is a plain on/off solenoid, not the SV2 servo channel
+const int FV_1202_PIN = 29;   // relay 3 (J6-10, GIGAPCB J3 pins 11/12, 24 V rail) - moved from relay 16
 
 
 const int ADS_CS_PIN  = 10;   // -> J6 pin 49 (CS1)    (verified)
@@ -112,11 +112,15 @@ const float    PT_NO_SIGNAL_MA = 3.85f;
 
 // ADS channel -> PT index (0-based; 0 = P1). Channel order per connector (PCB netlist):
 //   J10 pins 1-4 = ch0-3, J15 pins 1-4 = ch4-7, J19 pins 1-4 = ch8-11
-// PT assignment (P# = hw_id in REDControlSystem/PIDs/E2_RED_Spec.red): breakouts 1-12 are P1-P12 in order.
+// PT assignment (P# = hw_id in REDControlSystem/PIDs/E2_RED_Spec.red). Remapped Nov 22 2026 (J10 fixed,
+// J19 has a melted trace so all real PTs moved off it):
 //   J10-1 = P1 NPT-1101   J10-2 = P2 OPT-1301   J10-3 = P3 OPT-1501   J10-4 = P4 FPT-1401
 //   J15-1 = P5 OPT-1502   J15-2 = P6 FPT-1402   J15-3 = P7 OMI_P      J15-4 = P8 MCC_P
-//   J19-1..4 = P9-P12 (spare)
-const uint8_t PT_NUM_FOR_CH[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+//   J19-1 = P9 (spare)    J19-2 = P10 (spare)   J19-3 = P11 (spare)   J19-4 = P12 (spare)   <- J19 damaged
+// Previous mapping (Nov 19): J10-4 = P12, J15-1 = P4, J15-2 = P6, J19-1 = P5, J19-2..4 = P9-P11:
+//const uint8_t PT_NUM_FOR_CH[12] = {   0,    1,    2,   11,    3,    5,    6,    7,    4,    8,    9,   10 };
+//                                 J10-1 J10-2 J10-3 J10-4 J15-1 J15-2 J15-3 J15-4 J19-1 J19-2 J19-3 J19-4
+const uint8_t PT_NUM_FOR_CH[12] = {   0,    1,    2,    3,    4,    5,    6,    7,    8,    9,   10,   11 };
 
 const float PT_EMA_ALPHA = 0.2f;   // 0=infinitely smooth/slow, 1=no smoothing
 float pt_filtered[12] = { NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN };
@@ -185,7 +189,7 @@ static void ads_boot_report() {
 // ---- Load cells: NAU7802s behind a TCA9548A mux, read like the loadcell_cal sketch ----
 // (the calibration constants below were measured with that sketch, so the chip is configured and read
 // the same way here): hardware Wire1 (SCL1 = pin 16, SDA1 = pin 17) at 100 kHz, mux 0x70, NAU7802 0x2A:
-// reset -> power up -> LDO 3.0 V, gain x128 -> chopper clock off + PGA cap -> rate -> internal offset
+// reset -> power up -> LDO 3.0 V, gain x128 -> chopper clock off + PGA cap (only if VIN2 unused) -> rate -> internal offset
 // calibration (CALS) of each input in use -> start converting. Which chip / input each load cell is on
 // is in LC_MUX_CH[] / LC_VIN[] below. A chip with ONE load cell stays on its input at 80 samples/s
 // (unchanged behaviour). A chip with TWO load cells (VIN1 + VIN2) runs at 320 samples/s and is
@@ -273,6 +277,8 @@ static uint8_t lc_ctrl2(uint8_t rate_bits, uint8_t vin) {
 // Full NAU7802 bring-up for the chip on mux channel `mux_ch`. Runs the internal offset calibration once
 // per input in vins[] (the chip keeps separate offset/gain registers for channel 1 and channel 2), and
 // leaves the chip converting on vins[0]. Blocking; called from setup() only.
+extern const uint8_t LC_MUX_CH[6];   // defined below with the load cell tables
+extern const uint8_t LC_VIN[6];
 bool lc_init_chip(uint8_t mux_ch, uint8_t rate_bits, const uint8_t* vins, uint8_t nv) {
     if (!lc_mux_select(mux_ch)) return false;
     if (!nau_write(NAU_R_PU_CTRL, NAU_PU_RR)) return false;                    // reset
@@ -290,7 +296,14 @@ bool lc_init_chip(uint8_t mux_ch, uint8_t rate_bits, const uint8_t* vins, uint8_
     nau_write(NAU_R_PU_CTRL, NAU_PU_AVDDS | NAU_PU_PUD | NAU_PU_PUA);          // AVDD from the internal LDO
     nau_write(NAU_R_ADC, 0x30);                                                 // chopper clock off (datasheet power-up sequence)
     int pga = nau_read(NAU_R_PGA_PWR);
-    if (pga >= 0) nau_write(NAU_R_PGA_PWR, (uint8_t)(pga | 0x80));             // PGA cap on
+    // PGA output bypass cap (REG 0x1C bit 7) sits across the VIN2P/VIN2N pins (datasheet: for single-channel
+    // use), so only turn it on when no load cell is on VIN2. Must match Load_Cell_Calibration_v3 (PGA_CAP_MODE 1).
+    bool uses_vin2 = false;
+    for (uint8_t i = 0; i < nv; i++) if (vins[i] == 2) uses_vin2 = true;
+    // Also count load cells WIRED to this chip's VIN2 but not installed (e.g. LC4 disabled), so the chip
+    // stays configured exactly as it was when the remaining cell was calibrated (cap off) - no recal needed.
+    for (uint8_t i = 0; i < 6; i++) if (LC_MUX_CH[i] == mux_ch && LC_VIN[i] == 2) uses_vin2 = true;
+    if (pga >= 0) nau_write(NAU_R_PGA_PWR, (uint8_t)(uses_vin2 ? (pga & 0x7F) : (pga | 0x80)));
     for (int i = (int)nv - 1; i >= 0; i--) {                                   // last one calibrated = vins[0]
         uint8_t c2 = lc_ctrl2(rate_bits, vins[i]);
         nau_write(NAU_R_CTRL2, c2);
@@ -327,12 +340,28 @@ bool lc_read_raw(uint8_t mux_ch, int32_t& raw) {
 //const double LC_SLOPE[6]     = { 0.005974607916355, 0.006289308176101, 0.006546644844517, 0.005974607916355, 0.006289308176101, 0.006546644844517 };
 //const double LC_INTERCEPT[6] = { 16.185212845407022, -104.044025157232709, -2.114566284779051, 16.185212845407022, -104.044025157232709, -2.114566284779051 };
 
-// Load cells are sent as RAW counts (PKT_RAW). The slope / intercept that turn a count into pounds are no longer
-// in the firmware: they are saved per load cell in the P&ID (cal_gain = slope, cal_offset = intercept) and applied
-// by the GUI - calibrate in the Health tab > Load Cell Calibration. Last values this firmware used (Nov 2026),
-// now stored in E2_RED_Spec.red:
-//   LC_SLOPE[6]     = { 0.000550675207718, 0.067810206366926, 0.025277549395484, 0.006635070788728, 0.000094089290896, 0.006862648390970 };
-//   LC_INTERCEPT[6] = { 3.057899428458018, -12976.122914337332986, -245.046371949874838, -195.854019541687677, -50.643148929450653, -116.994429769252121 };
+// Previous bench calibration (pre-rewire), kept for reference:
+//const double LC_SLOPE[6]     = { 0.057147694873078, 0.058057781983798, 2.599801220618e-04, 2.541333e-05, 0.005607686345671, 0.005663427662917 };
+//const double LC_INTERCEPT[6] = { 9913.891760249649450, 1804.583760735878968, -4.507705094873, -0.3590, 178.640133783997953, 526.810882791494009 };
+
+// Recalibrated Nov 20 2026 on the bench with gigapcb_serial_test (same NAU7802 setup as this firmware:
+// LDO 3.0 V, gain x128, PGA cap off on chips using VIN2, CALS per input). LC3 and LC6 are on VIN2 (see
+// LC_VIN below, confirmed by squeeze test) - the Nov 19 LC3/LC6 values were measured on the empty VIN1.
+// Intercepts were zeroed (tare) on the bench, unloaded.
+//                                LC1                LC2                LC3                LC4                LC5                LC6
+//const double LC_SLOPE[6]     = { 0.000251760155,    0.000254059583,    0.000252092367,    0.014880952381,    0.000034756979,    0.000038100173 };     // <-- USER INPUT  (calibrate on hardware)
+//const double LC_INTERCEPT[6] = { -1.269878,         1.822115,          -0.815146,         -0.263193,         -0.473688,         0.500081 };           // <-- USER INPUTs
+
+// Previous calibration (Nov 19, LC3/LC6 read on the wrong input - invalid for those two), kept for reference:
+//const double LC_SLOPE[6]     = { 0.000251760154764, 0.000254059582894, 0.068927574030654, 0.000025667635368, 0.000026941649143, 0.005773294161171 };
+//const double LC_INTERCEPT[6] = { -2.062998646, 4.755884341, -662.662841179, -0.280239748, -5.636175249, -97.655048836 };
+
+// Previous calibration (Nov 17, PGA cap on everywhere - LC2 was saturated, LC5 uncalibrated), kept for reference:
+// Recalibrated Nov 17 2026 after the load cell rewire (LC1+LC2 -> JLC1, LC3 -> JLC2, LC4+LC5 -> JLC3, LC6 -> JLC5),
+// measured with loadcell_cal_v2 (reads each cell the same way as this firmware).
+// NOTE: LC5 is still a placeholder (slope 1, intercept 0) - it was not calibrated, so it reports raw counts, not lbf.
+//const double LC_SLOPE[6]     = { 0.000495530482858, 0.062414332292382, 0.055132936139390, 0.006363479603554, 1.000000000000000, 0.005135638221344 };     // <-- USER INPUT  (calibrate on hardware)
+//const double LC_INTERCEPT[6] = { -53.422007284845143, -523525.179767156427260, 13005.456115451672303, -1791.037129799732838, 0.000000000000000, 274.177878989469036 };     // <-- USER INPUTs
 /* calibration history log, not code:
 point 1: raw 16350.5 = 0.000
 point 2: raw 16404.1 = 4.200
@@ -351,18 +380,24 @@ fit of 5 points, worst error = 1.5166
 LC_SLOPE[1] = 0.064916693037f;   LC_INTERCEPT[1] = -1061.8438f;
 */
 
+// Load cells are sent as RAW counts (PKT_RAW). The slope / intercept that turn a count into pounds are not used by
+// the firmware: the last active LC_SLOPE / LC_INTERCEPT (commented out above) are saved per load cell in the P&ID
+// (cal_gain / cal_offset) and applied by the GUI - calibrate in the Health tab > Load Cell Calibration.
+
 int32_t lc_raw[6]    = { 0, 0, 0, 0, 0, 0 };            // latest raw count per load cell (what is sent as PKT_RAW)
-bool    lc_raw_new[6] = { false, false, false, false, false, false };   // a fresh count not yet sent
+bool    lc_have_raw[6] = { false, false, false, false, false, false };  // false until that cell's first reading
 bool  lc_ok[6]      = { false, false, false, false, false, false };   // LC_INSTALLED and answered at boot: only these are read / sent
 // <-- USER INPUT: which load cells are fitted. Default = all six of the new wiring (JLC1 x2, JLC2, JLC3 x2, JLC5).
-bool LC_INSTALLED[6] = { true, true, true, true, true, true };
+// TEMP (Nov 21 2026): LC4 off - its input is saturated (wiring fault on JLC3 pins 2/3, under investigation).
+// With LC4 on, the shared JLC3 alternation let LC4's overload corrupt LC5's readings. Set back to true once fixed.
+bool LC_INSTALLED[6] = { true, true, true, false, true, true };
 
 // Load cell -> hardware, traced from GIGAPCB.kicad_sch. JLCn -> NAU7802 -> TCA9548A channel n:
 //   JLC1 = U8 / ch1   JLC2 = U10 / ch2   JLC3 = U11 / ch3   JLC4 = U12 / ch4   JLC5 = U13 / ch5   JLC6 = U14 / ch6
 // Every JLC: pin 4 = VIN1+, 5 = VIN1-, 2 = VIN2+, 3 = VIN2-, 1 = GND, 6 = excitation.
 //                              LC1 LC2 LC3 LC4 LC5 LC6
 const uint8_t LC_MUX_CH[6] = {   1,  1,  2,  3,  3,  5 };   // = JLC number
-const uint8_t LC_VIN[6]    = {   1,  2,  1,  2,  1,  1 };   // 1 = JLC pins 4/5, 2 = JLC pins 2/3
+const uint8_t LC_VIN[6]    = {   1,  2,  2,  2,  1,  2 };   // 1 = JLC pins 4/5, 2 = JLC pins 2/3 (LC3, LC6 on VIN2: squeeze-tested Nov 20)
 const char*   LC_CHIP_U[8] = { "?", "U8", "U10", "U11", "U12", "U13", "U14", "?" };   // by mux channel
 
 // One entry per NAU7802 in use (built in setup() from the tables above).
@@ -377,68 +412,8 @@ struct LcChip {
 LcChip  lc_chips[6];
 uint8_t lc_num_chips = 0;
 bool    lc_shared[6]  = { false, false, false, false, false, false };   // that load cell's chip is shared
-// Shared cells: every raw sample taken since the last send (the window), so bad ones can be thrown out before averaging.
-#define LC_MAX_SAMPLES    16
-#define LC_OUTLIER_COUNTS 2000     // <-- USER INPUT: a sample this many raw counts from the window's median is rejected
-int32_t  lc_samples[6][LC_MAX_SAMPLES];
+int64_t lc_acc_sum[6] = { 0, 0, 0, 0, 0, 0 };                          // shared cells: raw sum since last send
 uint16_t lc_acc_n[6]  = { 0, 0, 0, 0, 0, 0 };
-int32_t  lc_last_good[6]   = { 0, 0, 0, 0, 0, 0 };    // last accepted window mean
-bool     lc_have_last[6]   = { false, false, false, false, false, false };
-uint8_t  lc_reject_run[6]  = { 0, 0, 0, 0, 0, 0 };    // windows in a row where everything was rejected against lc_last_good
-uint32_t lc_rejected = 0;                              // samples thrown out since the last status line
-
-// A shared chip's VIN2 input sometimes returns a single sample thousands of counts off (bench: LC4 ~ -10,900,
-// LC2 ~ -18,200), which in a 3-5 sample average shows up as a spike in the load cell reading. This averages the
-// window's samples after dropping any that are more than LC_OUTLIER_COUNTS from the reference: the window's median
-// when it has >= 3 samples, otherwise the last accepted value (no reference yet = accept everything).
-// If every sample of a window disagrees with the last accepted value, the window is held back; a third such window
-// in a row is accepted, so a real load step is followed after ~0.3 s instead of ignored forever.
-// Returns false when there is nothing to update with (the previous weight is kept).
-static bool lc_window_mean(uint8_t ch, double& mean) {
-    uint16_t n = lc_acc_n[ch];
-    if (n == 0) return false;
-
-    bool have_ref = false;
-    int32_t ref = 0;
-    if (n >= 3) {
-        int32_t s[LC_MAX_SAMPLES];
-        for (uint16_t i = 0; i < n; i++) s[i] = lc_samples[ch][i];
-        for (uint16_t i = 1; i < n; i++) {                                      // insertion sort
-            int32_t v = s[i];
-            int16_t j = (int16_t)i - 1;
-            while (j >= 0 && s[j] > v) { s[j + 1] = s[j]; j--; }
-            s[j + 1] = v;
-        }
-        ref = s[n / 2];
-        have_ref = true;
-    } else if (lc_have_last[ch]) {
-        ref = lc_last_good[ch];
-        have_ref = true;
-    }
-
-    int64_t sum = 0;
-    uint16_t kept = 0;
-    for (uint16_t i = 0; i < n; i++) {
-        int32_t d = lc_samples[ch][i] - ref;
-        if (!have_ref || (d >= -LC_OUTLIER_COUNTS && d <= LC_OUTLIER_COUNTS)) {
-            sum += lc_samples[ch][i];
-            kept++;
-        }
-    }
-
-    if (kept == 0) {                                   // only possible against lc_last_good: a step, or a bad window
-        if (++lc_reject_run[ch] < 3) { lc_rejected += n; return false; }
-        for (uint16_t i = 0; i < n; i++) sum += lc_samples[ch][i];
-        kept = n;
-    } else {
-        lc_rejected += (uint32_t)(n - kept);
-    }
-    lc_reject_run[ch] = 0;
-    mean = (double)sum / (double)kept;
-    lc_last_good[ch] = (int32_t)mean;
-    lc_have_last[ch] = true;
-    return true;
-}
 
 // Shared chips (two load cells): read the selected input once LC_SHARED_SETTLE_US has passed since the
 // last switch, add it to that cell's running sum, flip CHS to the other input, restart the timer.
@@ -457,7 +432,8 @@ void lc_shared_service() {
         int32_t raw;
         if (!lc_read_raw(c.mux_ch, raw)) continue;                              // mux is left on c.mux_ch
         uint8_t lc = c.lc[c.cur];
-        if (lc_acc_n[lc] < LC_MAX_SAMPLES) lc_samples[lc][lc_acc_n[lc]++] = raw;
+        lc_acc_sum[lc] += raw;
+        lc_acc_n[lc]++;
         c.cur ^= 1;
         nau_write(NAU_R_CTRL2, lc_ctrl2(LC_SHARED_RATE_BITS, LC_VIN[c.lc[c.cur]]));
         c.t_switch = micros();
@@ -577,7 +553,7 @@ void send_adc_packet(uint8_t sensor_id, float value) {
 }
 
 // PKT_RAW body: [sensor id:1][raw int32 BE:4][info:1 = (JLC<<4)|(VIN<<1)|shared]. Load cells are sent ONLY like
-// this, every time a cell's count is recomputed (10 Hz). The sensor ID is the P&ID's load cell channel (25..30).
+// this, every sensor pass (the count itself is recomputed at 10 Hz). The sensor ID is the P&ID's load cell channel (25..30).
 void send_lc_raw(uint8_t ch) {
     uint8_t body[6];
     body[0] = 0x19 + ch;
@@ -599,9 +575,9 @@ int get_pin_from_valve_id(uint8_t id) {
         case 0x0E: return BRAY_AUX_PIN;  // relay 14, also follows the Bray valve
         case 0x10: return PA_BV1_PIN;   // was LA-BV1
         case 0x11: return PA_BV2_PIN;   // was LA-BV2
-        case 0x12: return FP_1201_PIN;  // FP-1201 fuel pump = relay 3
+        case 0x12: return FP_1201_PIN;  // FP-1201 fuel pump - no relay (see FP_1201_PIN)
         case 0x13: return AP_1601_PIN;  // AP-1601 air compressor = relay 4
-        case 0x14: return FV_1202_PIN;  // FV-1202 solenoid = relay 16
+        case 0x14: return FV_1202_PIN;  // FV-1202 solenoid = relay 3
         case 0x20: return GV1_PIN;
         case 0x21: return GV2_PIN;
         case 0x30: return IGN1_PIN;
@@ -1031,6 +1007,9 @@ public:
 };
 
 // The whole report as text. No SD access here (so it is easy to test); diag_dump() writes it out.
+// DP stops at the end of the buffer on purpose, so the compiler's "may be truncated" warning is turned off here.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-truncation"
 static size_t diag_build_text(char* buf, size_t cap, const char* title, const char* reason) {
     size_t n = 0;
 #define DP(...) do { if (n < cap) { int w_ = snprintf(buf + n, cap - n, __VA_ARGS__); if (w_ > 0) n += (size_t)w_; if (n >= cap) n = cap - 1; } } while (0)
@@ -1046,8 +1025,8 @@ static size_t diag_build_text(char* buf, size_t cap, const char* title, const ch
        (unsigned long)diag_rx_ok, (unsigned long)diag_rx_bad, (unsigned long)diag_tx);
     DP("Reset cause at boot      : SRSR=0x%08lX  %s\n", (unsigned long)diag_srsr, diag_reset_names(diag_srsr, tmp, sizeof(tmp)));
     DP("Chip temperature         : %.1f C\n", (double)tempmonGetTemp());
-    DP("Sensor read errors       : ADS7953 bad echoes since the last 1 s log=%lu, load cell outliers rejected=%lu\n",
-       (unsigned long)pt_addr_mismatch, (unsigned long)lc_rejected);
+    DP("Sensor read errors       : ADS7953 bad echoes since the last 1 s log=%lu\n",
+       (unsigned long)pt_addr_mismatch);
     DP("Load cells answering     : ");
     for (int i = 0; i < 6; i++) DP("LC%d=%s ", i + 1, lc_ok[i] ? "yes" : "NO");
     DP("\nEthernet recovery attempts : %lu (since the link was last good)\n", (unsigned long)eth_recover_attempts);
@@ -1090,6 +1069,7 @@ static size_t diag_build_text(char* buf, size_t cap, const char* title, const ch
 #undef DP
     return n;
 }
+#pragma GCC diagnostic pop
 
 // Boot: remember why the chip reset, and append that (plus any CrashReport) to BOOTLOG.TXT on the SD card.
 static void diag_boot_log() {
@@ -1231,7 +1211,7 @@ static void rec_sample() {
         float t = tc_temps[i] * 16.0f;
         s.tc16[i] = (!TC_INSTALLED[i] || !tc_ok[i] || isnan(t) || t > 32000.0f || t < -32000.0f) ? (int16_t)0x7FFF : (int16_t)t;
     }
-    for (int ch = 0; ch < 6; ch++) s.lc[ch] = lc_ok[ch] ? (float)lc_raw[ch] : NAN;     // raw counts (exact in a float)
+    for (int ch = 0; ch < 6; ch++) s.lc[ch] = (lc_ok[ch] && lc_have_raw[ch]) ? (float)lc_raw[ch] : NAN;     // raw counts (exact in a float)
     uint16_t m = 0;
     for (int k = 0; k < REC_NUM_OUT; k++) {
         int pin = get_pin_from_valve_id(REC_OUT_IDS[k]);
@@ -1252,7 +1232,7 @@ static void rec_dump(const char* reason) {
     uint32_t t0 = millis();
     if (!sd_try_begin()) { DBG_PRINTLN("REC: no SD card - recording lost, nothing written"); return; }
 
-    char name[16];
+    char name[24];
     int fileno = 1;
     for (; fileno <= 9999; fileno++) {
         snprintf(name, sizeof(name), "REC%04d.BIN", fileno);
@@ -1309,7 +1289,7 @@ static void rec_dump(const char* reason) {
 DMAMEM static char diag_text[12000];
 static void diag_dump(const char* reason) {
     if (!sd_try_begin()) { rec_last_file = 0; DBG_PRINTLN("DIAG: no SD card - report not written"); return; }
-    char name[16];
+    char name[24];
     if (rec_last_file > 0) {
         snprintf(name, sizeof(name), "REC%04d.TXT", rec_last_file);
     } else {
@@ -1658,7 +1638,7 @@ void loop() {
     unsigned long now_ms = millis();
     if (now_ms - last_loop_log_ms >= 1000) {
         last_loop_log_ms = now_ms;
-        DBG_PRINT("Loop alive; iters/sec="); DBG_PRINT(loop_iter_count);
+        DBG_PRINT("Loop alive; built " __DATE__ " " __TIME__ "; iters/sec="); DBG_PRINT(loop_iter_count);
         loop_iter_count = 0;
         DBG_PRINT("; PT_us="); DBG_PRINT(pt_us_accum);
         DBG_PRINT(" PT_addr_bad="); DBG_PRINT(pt_addr_mismatch);
@@ -1669,7 +1649,6 @@ void loop() {
         for (int i = 0; i < 12; i++) { DBG_PRINT(pt_mA[i], 2); DBG_PRINT(i < 11 ? "," : ""); }
         DBG_PRINT(" TC_us="); DBG_PRINT(tc_us_accum);
         DBG_PRINT(" LC_us="); DBG_PRINT(lc_us_accum);
-        DBG_PRINT(" LC_rej="); DBG_PRINT(lc_rejected); lc_rejected = 0;
         bray_log_token();
         pt_us_accum = 0; tc_us_accum = 0; lc_us_accum = 0;
         DBG_PRINT("; link=");
@@ -1909,11 +1888,10 @@ void loop() {
                 if (!lc_ok[ch]) continue;
                 if (lc_shared[ch]) {                    // averaged samples collected by lc_shared_service()
                     if (lc_acc_n[ch] > 0) {
-                        double mean;
-                        if (lc_window_mean(ch, mean)) {      // outliers thrown out; false = keep the previous count
-                            lc_raw[ch] = (int32_t)llround(mean);
-                            lc_raw_new[ch] = true;
-                        }
+                        double mean = (double)lc_acc_sum[ch] / (double)lc_acc_n[ch];
+                        lc_raw[ch] = (int32_t)llround(mean);
+                        lc_have_raw[ch] = true;
+                        lc_acc_sum[ch] = 0;
                         lc_acc_n[ch] = 0;
                     }
                     continue;
@@ -1921,13 +1899,15 @@ void loop() {
                 int32_t raw;
                 if (lc_read_raw(LC_MUX_CH[ch], raw)) {
                     lc_raw[ch] = raw;
-                    lc_raw_new[ch] = true;
+                    lc_have_raw[ch] = true;
                 }
             }
-            for (uint8_t ch = 0; ch < 6; ch++) {                // raw counts to the GUI (it applies the P&ID calibration)
-                if (lc_ok[ch] && lc_raw_new[ch]) { send_lc_raw(ch); lc_raw_new[ch] = false; }
-            }
             lc_us_accum += micros() - t0;
+        }
+
+        for (uint8_t ch = 0; ch < 6; ch++) {
+            if (!lc_ok[ch] || !lc_have_raw[ch]) continue;
+            send_lc_raw(ch);        // raw count, every sensor pass; the GUI applies the P&ID calibration
         }
 
         diag_poll();    // Ethernet chip status for the event log and the recorder's link columns

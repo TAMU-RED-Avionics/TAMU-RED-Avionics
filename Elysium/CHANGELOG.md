@@ -3,6 +3,20 @@
 
 ---
 
+## 11/30/2026
+
+### Firmware: sensor reading back to the old known-good version (`E2_Teensy-OLD.ino`)
+*Flash the firmware and update the P&ID together.*
+- **Pressure transducers**: breakouts in connector order again (J10 = P1-P4, J15 = P5-P8, J19 = P9-P12; J19 is damaged).
+- **Load cells**: old input assignments (LC3 and LC6 on VIN2), **LC4 disabled** (saturated input on JLC3), old PGA capacitor
+  rule, old simple averaging on shared chips (the outlier rejection is removed), and sent every sensor pass again (not 10 Hz).
+  Output differs only in that the raw count is sent instead of pounds, starting with each cell's first reading.
+- **P&ID**: load cell slopes / intercepts replaced with the last ones the old firmware used.
+- FV-1202 moved to relay 3; the fuel pump FP-1201 has no relay. Compiler warnings silenced; the status line shows the build time.
+- **GUI**: the pumps (FP-1201, AP-1601) are no longer in the Valve Controls list.
+
+---
+
 ## 11/27/2026
 
 ### Load cells are sent as raw counts; calibration lives in the P&ID

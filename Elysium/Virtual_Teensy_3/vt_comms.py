@@ -475,12 +475,14 @@ class VTComms(QObject):
         if self.link_down:
             return                                  # simulated dead link: readings are taken but never delivered
 
-        # PKT_RAW at 10 Hz (the firmware recomputes load cells at 10 Hz); info = (JLC << 4) | (VIN << 1) | shared
+        # PKT_RAW at 10 Hz (the firmware recomputes load cells at 10 Hz; LC4 is disabled in LC_INSTALLED); info = (JLC << 4) | (VIN << 1) | shared
         if now - self._last_raw_time >= 0.1:
             self._last_raw_time = now
-            info = {1: (1 << 4) | (1 << 1) | 1, 2: (1 << 4) | (2 << 1) | 1, 3: (2 << 4) | (1 << 1),
-                    4: (3 << 4) | (2 << 1) | 1, 5: (3 << 4) | (1 << 1) | 1, 6: (5 << 4) | (1 << 1)}
+            info = {1: (1 << 4) | (1 << 1) | 1, 2: (1 << 4) | (2 << 1) | 1, 3: (2 << 4) | (2 << 1),
+                    5: (3 << 4) | (1 << 1), 6: (5 << 4) | (2 << 1)}
             for n, r in lc_raw.items():
+                if n not in info:
+                    continue
                 body = bytes([24 + n]) + struct.pack('>i', r) + bytes([info[n]])
                 try:
                     self.sock.sendto(EGCPPacket(self.packet_id_counter, EGCPPacket.PKT_RAW, body).encode(), self.last_addr)

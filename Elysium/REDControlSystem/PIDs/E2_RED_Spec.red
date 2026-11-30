@@ -1280,8 +1280,8 @@
           "relief_state": "",
           "soak_ms": 0
         },
-        "cal_gain": 0.0005506729223110641,
-        "cal_offset": 3.057886737593339
+        "cal_gain": 0.000251760155,
+        "cal_offset": -1.269878
       },
       "rotation": 0,
       "hide_lbl": false,
@@ -1316,8 +1316,8 @@
           "relief_state": "",
           "soak_ms": 0
         },
-        "cal_gain": 0.067810206366926,
-        "cal_offset": -12976.122914337333
+        "cal_gain": 0.000254059583,
+        "cal_offset": 1.822115
       },
       "rotation": 0,
       "hide_lbl": false,
@@ -1352,8 +1352,8 @@
           "relief_state": "",
           "soak_ms": 0
         },
-        "cal_gain": 0.025277549395484,
-        "cal_offset": -245.04637194987484
+        "cal_gain": 0.000252092367,
+        "cal_offset": -0.815146
       },
       "rotation": 0,
       "hide_lbl": false,
@@ -1388,8 +1388,8 @@
           "relief_state": "",
           "soak_ms": 0
         },
-        "cal_gain": 0.006635070788728,
-        "cal_offset": -195.85401954168768
+        "cal_gain": 0.014880952381,
+        "cal_offset": -0.263193
       },
       "rotation": 0,
       "hide_lbl": false,
@@ -1424,8 +1424,8 @@
           "relief_state": "",
           "soak_ms": 0
         },
-        "cal_gain": 9.4089290896e-05,
-        "cal_offset": -50.64314892945065
+        "cal_gain": 3.4756979e-05,
+        "cal_offset": -0.473688
       },
       "rotation": 0,
       "hide_lbl": false,
@@ -1460,8 +1460,8 @@
           "relief_state": "",
           "soak_ms": 0
         },
-        "cal_gain": 0.00686264839097,
-        "cal_offset": -116.99442976925212
+        "cal_gain": 3.8100173e-05,
+        "cal_offset": 0.500081
       },
       "rotation": 0,
       "hide_lbl": false,

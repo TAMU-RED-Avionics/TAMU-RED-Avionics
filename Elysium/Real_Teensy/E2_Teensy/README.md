@@ -56,7 +56,7 @@ on/off (e.g. IGN-1) with the Teensy's own timestamps, plus raw loop currents (`m
 
 -----
 ## Load cells (raw counts)
-The Teensy sends each load cell as a **raw count** (`PKT_RAW`, 10 Hz), not pounds - there are no slopes or intercepts in
+The Teensy sends each load cell as a **raw count** (`PKT_RAW`, every sensor pass; recomputed at 10 Hz), not pounds - there are no slopes or intercepts in
 the firmware. The GUI turns a count into pounds with `slope * raw + intercept`, saved per load cell in the P&ID
 (`cal_gain` = slope, `cal_offset` = intercept, in `E2_RED_Spec.red`). Find them in the GUI under
 **Health > Load Cell Calibration** (capture a zero, add known weights, *Save to P&ID*), or type them in the P&ID editor's
