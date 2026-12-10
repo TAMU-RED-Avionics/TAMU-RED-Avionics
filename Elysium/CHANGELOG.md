@@ -14,6 +14,8 @@
 - **P&ID**: load cell slopes / intercepts replaced with the last ones the old firmware used.
 - FV-1202 moved to relay 3; the fuel pump FP-1201 has no relay. Compiler warnings silenced; the status line shows the build time.
 - **GUI**: the pumps (FP-1201, AP-1601) are no longer in the Valve Controls list.
+- **GUI**: sequence steps now use precise timers. Qt's default timer fired steps up to ~5 % early or late (about 0.5 s on a
+  10 s step): on Nov 22, Ignition 1 fired ~0.46 s before its scheduled time. Steps are now on time to a few ms.
 
 ---
 

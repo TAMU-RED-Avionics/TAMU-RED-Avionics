@@ -2017,6 +2017,7 @@ class GUIController:
             delay_ms = max(0, int(round((tc_s + step.time_offset) * 1000)))
             t = QTimer()
             t.setSingleShot(True)
+            t.setTimerType(Qt.PreciseTimer)   # the default (coarse) timer can fire up to ~5 % early or late: ~0.5 s on a 10 s step
             t.timeout.connect(lambda s=step: self._execute_sequence_step(s))
             t.start(delay_ms)
             self._sequence_timers.append(t)
@@ -2031,6 +2032,7 @@ class GUIController:
         if self._sequence_end_timer is None:
             self._sequence_end_timer = QTimer()
             self._sequence_end_timer.setSingleShot(True)
+            self._sequence_end_timer.setTimerType(Qt.PreciseTimer)
             self._sequence_end_timer.timeout.connect(self._on_sequence_finished)
         self._sequence_end_timer.start(max(0, int(round((tc_s + last_t) * 1000))) + 500)
 

@@ -387,17 +387,19 @@ LC_SLOPE[1] = 0.064916693037f;   LC_INTERCEPT[1] = -1061.8438f;
 int32_t lc_raw[6]    = { 0, 0, 0, 0, 0, 0 };            // latest raw count per load cell (what is sent as PKT_RAW)
 bool    lc_have_raw[6] = { false, false, false, false, false, false };  // false until that cell's first reading
 bool  lc_ok[6]      = { false, false, false, false, false, false };   // LC_INSTALLED and answered at boot: only these are read / sent
-// <-- USER INPUT: which load cells are fitted. Default = all six of the new wiring (JLC1 x2, JLC2, JLC3 x2, JLC5).
-// TEMP (Nov 21 2026): LC4 off - its input is saturated (wiring fault on JLC3 pins 2/3, under investigation).
-// With LC4 on, the shared JLC3 alternation let LC4's overload corrupt LC5's readings. Set back to true once fixed.
+// <-- USER INPUT: which load cells are fitted. Rewired Dec 2026: every load cell now has its own
+// dedicated JLC/NAU7802 (no more sharing a chip's VIN1/VIN2 between two cells). LC4 stays off -
+// its input was saturated on the old shared wiring; re-enable once it's confirmed good on its own chip.
 bool LC_INSTALLED[6] = { true, true, true, false, true, true };
 
 // Load cell -> hardware, traced from GIGAPCB.kicad_sch. JLCn -> NAU7802 -> TCA9548A channel n:
 //   JLC1 = U8 / ch1   JLC2 = U10 / ch2   JLC3 = U11 / ch3   JLC4 = U12 / ch4   JLC5 = U13 / ch5   JLC6 = U14 / ch6
 // Every JLC: pin 4 = VIN1+, 5 = VIN1-, 2 = VIN2+, 3 = VIN2-, 1 = GND, 6 = excitation.
+// One load cell per chip now (LCn -> JLCn, 1:1), all wired to VIN1 - re-run the squeeze test per
+// channel before trusting this if any of them come back noisy/flat; this hasn't been reverified yet.
 //                              LC1 LC2 LC3 LC4 LC5 LC6
-const uint8_t LC_MUX_CH[6] = {   1,  1,  2,  3,  3,  5 };   // = JLC number
-const uint8_t LC_VIN[6]    = {   1,  2,  2,  2,  1,  2 };   // 1 = JLC pins 4/5, 2 = JLC pins 2/3 (LC3, LC6 on VIN2: squeeze-tested Nov 20)
+const uint8_t LC_MUX_CH[6] = {   1,  2,  3,  4,  5,  6 };   // = JLC number
+const uint8_t LC_VIN[6]    = {   1,  1,  1,  1,  1,  1 };   // 1 = JLC pins 4/5 (VIN1), 2 = JLC pins 2/3 (VIN2)
 const char*   LC_CHIP_U[8] = { "?", "U8", "U10", "U11", "U12", "U13", "U14", "?" };   // by mux channel
 
 // One entry per NAU7802 in use (built in setup() from the tables above).
