@@ -848,15 +848,12 @@ class EthernetClient:
                 self.receive_callback(f"0,SDSTATUS:{1 if packet.body[0] & 1 else 0}")
 
         elif packet.packet_type == EGCPPacket.PKT_RAW:
-            # Load cell raw count. It enters the normal sensor pipeline as that sensor's wire value, where the
-            # calibration saved in the P&ID (gain = slope, offset = intercept) turns it into pounds. The LCRAW
-            # marker tells the controller this cell is sending raw counts. info = (JLC << 4) | (VIN << 1) | shared.
-            # No ACK, like ADC packets.
             if len(packet.body) >= 6 and self.receive_callback:
                 name = self.SENSOR_MAP.get(packet.body[0], f"SENSOR_{packet.body[0]}")
                 raw_count = struct.unpack('>i', packet.body[1:5])[0]
                 self.lc_info[name.upper()] = packet.body[5]
-                self.receive_callback(f"0,LCRAW:{name},{name}:{raw_count}")
+                teensy_us = struct.unpack('>Q', packet.body[6:14])[0] if len(packet.body) >= 14 else 0
+                self.receive_callback(f"{teensy_us},LCRAW:{name},{name}:{raw_count}")
 
         elif packet.packet_type == EGCPPacket.PKT_POS:
             # Unsolicited position report from the MCU (e.g. an actuator

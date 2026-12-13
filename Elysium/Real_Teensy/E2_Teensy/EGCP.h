@@ -25,7 +25,7 @@ public:
     static constexpr uint8_t PKT_SFE = 0x8;   // Enter Safe Mode (Emergency Abort)
     static constexpr uint8_t PKT_ADC = 0x9;   // ADC Reading (sensor data)
     static constexpr uint8_t PKT_STA = 0xA;   // Connection Start/Handshake
-    static constexpr uint8_t PKT_RAW = 0xD;   // Load cell raw count (Teensy -> GUI): body = [sensor id:1][raw: int32 BE:4]
+    static constexpr uint8_t PKT_RAW = 0xD;   // Load cell raw count (Teensy -> GUI): body = [sensor id:1][raw: int32 BE:4][info:1][teensy_us: uint64 BE:8]
                                               //   [info:1 = (JLC<<4)|(VIN<<1)|shared-chip]. Load cells are sent ONLY as raw
                                               //   counts: the GUI converts them to pounds with the slope / intercept saved
                                               //   in the P&ID (cal_gain / cal_offset on each load cell).

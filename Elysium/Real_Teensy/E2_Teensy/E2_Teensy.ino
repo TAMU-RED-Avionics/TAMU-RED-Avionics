@@ -554,15 +554,20 @@ void send_adc_packet(uint8_t sensor_id, float value) {
     send_packet(pkt);
 }
 
-// PKT_RAW body: [sensor id:1][raw int32 BE:4][info:1 = (JLC<<4)|(VIN<<1)|shared]. Load cells are sent ONLY like
-// this, every sensor pass (the count itself is recomputed at 10 Hz). The sensor ID is the P&ID's load cell channel (25..30).
+// PKT_RAW body: [sensor id:1][raw int32 BE:4][info:1 = (JLC<<4)|(VIN<<1)|shared][teensy_us: uint64 BE:8] = 14 bytes.
+// Load cells are sent ONLY like this, every sensor pass (the count itself is recomputed at 10 Hz). The sensor ID
+// is the P&ID's load cell channel (25..30). Carries the same teensy_us() timestamp as PKT_ADC, for the same
+// reason - load cells are sent far more often than PKT_ADC readings, so without their own timestamp here they
+// were constantly clobbering the GUI's last-known-good Teensy clock with a stale/zero value.
 void send_lc_raw(uint8_t ch) {
-    uint8_t body[6];
+    uint8_t body[14];
     body[0] = 0x19 + ch;
     uint32_t r = (uint32_t)lc_raw[ch];
     body[1] = (uint8_t)(r >> 24); body[2] = (uint8_t)(r >> 16); body[3] = (uint8_t)(r >> 8); body[4] = (uint8_t)r;
     body[5] = (uint8_t)((LC_MUX_CH[ch] << 4) | (LC_VIN[ch] << 1) | (lc_shared[ch] ? 1 : 0));
-    EGCPPacket pkt(next_tx_id(), EGCPPacket::PKT_RAW, body, 6);
+    uint64_t ts = teensy_us();
+    for (int i = 0; i < 8; i++) body[6 + i] = (uint8_t)(ts >> (56 - 8 * i));
+    EGCPPacket pkt(next_tx_id(), EGCPPacket::PKT_RAW, body, 14);
     send_packet(pkt);
 }
 
